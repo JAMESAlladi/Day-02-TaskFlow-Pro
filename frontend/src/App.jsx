@@ -6,23 +6,41 @@ export default function App() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  async function login(event) {
+  const [register, setRegister] = useState(false)
+  const [createdEmail, setCreatedEmail] = useState('')
+
+  async function submit(event) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
+    if (register && fields.get('password') !== fields.get('confirmation')) {
+      setError('Passwords do not match.')
+      return
+    }
+    fields.delete('confirmation')
     setBusy(true)
     setError('')
     try {
-      const response = await fetch('/api/auth/login/', {
+      const response = await fetch(register ? '/api/auth/register/' : '/api/auth/login/', {
         method: 'POST', body: fields, credentials: 'omit',
       })
+      if (register && response.status === 201) {
+        setCreatedEmail(fields.get('email'))
+        setRegister(false)
+        return
+      }
+      if (register && response.status === 400) {
+        const errors = await response.json()
+        setError(Object.values(errors).flat().join(' ') || 'Check your account details.')
+        return
+      }
       if (response.status === 401) {
         setError('Check your email and password and try again.')
         return
       }
-      if (!response.ok) throw new Error()
+      if (register || !response.ok) throw new Error()
       setData(await response.json())
     } catch {
-      setError('Could not load TaskFlow. Check that Django is running on port 8001.')
+      setError('Could not reach TaskFlow. Please try again shortly.')
     } finally {
       setBusy(false)
     }
@@ -34,15 +52,33 @@ export default function App() {
       <header className="flex items-center gap-3 text-xl font-bold">
         <span className="rounded-xl bg-teal-300 px-3 py-1 text-slate-950">✓</span> TaskFlow Pro
       </header>
-      <form onSubmit={login} className="mx-auto mt-16 max-w-md rounded-3xl bg-slate-900 p-8 ring-1 ring-white/10">
-        <h1 className="mb-7 text-3xl font-semibold">Sign in to TaskFlow</h1>
-        {['email', 'password'].map(type => <label key={type} className="mb-5 block capitalize">
-          {type}<input type={type} name={type} required autoComplete={type === 'email' ? 'username' : 'current-password'}
+      <form key={String(register)} onSubmit={submit} className="mx-auto mt-16 max-w-md rounded-3xl bg-slate-900 p-8 ring-1 ring-white/10">
+        <h1 className="mb-7 text-3xl font-semibold">{register ? 'Create account' : 'Sign in to TaskFlow'}</h1>
+        {createdEmail && !error && <p role="status" className="mb-4 text-teal-300">Account created. Sign in to continue.</p>}
+        {[
+          ...(register ? [
+            ['first_name', 'First name', 'text', 'given-name'],
+            ['last_name', 'Last name', 'text', 'family-name'],
+          ] : []),
+          ['email', 'Email', 'email', 'username'],
+          ['password', 'Password', 'password', register ? 'new-password' : 'current-password'],
+          ...(register ? [['confirmation', 'Confirm password', 'password', 'new-password']] : []),
+        ].map(([name, label, type, autocomplete]) => <label key={name} className="mb-5 block">
+          {label}<input type={type} name={name} required={type !== 'text'} autoComplete={autocomplete}
+            defaultValue={name === 'email' ? createdEmail : ''} disabled={busy}
             className="mt-2 block w-full rounded-lg border border-slate-600 bg-slate-950 p-3 normal-case focus:outline-teal-300" />
         </label>)}
         {error && <p role="alert" className="mb-4 text-rose-300">{error}</p>}
         <button disabled={busy} className="w-full rounded-lg bg-teal-300 p-3 font-semibold text-slate-950 disabled:opacity-60">
-          {busy ? 'Loading…' : 'View dashboard →'}
+          {busy ? 'Loading…' : register ? 'Create account' : 'View dashboard →'}
+        </button>
+        <button type="button" disabled={busy} className="mt-5 w-full text-teal-300 hover:underline"
+          onClick={() => {
+            setRegister(!register)
+            setCreatedEmail('')
+            setError('')
+          }}>
+          {register ? 'Back to sign in' : 'Create account'}
         </button>
       </form>
     </div>
