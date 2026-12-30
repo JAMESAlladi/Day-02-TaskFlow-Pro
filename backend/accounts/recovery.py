@@ -1,0 +1,78 @@
+import json
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from urllib.request import Request, urlopen
+
+from django.conf import settings
+from django.contrib.auth.tokens import default_token_generator
+from django.core.cache import cache
+from django.db import transaction
+from rest_framework import serializers
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.throttling import AnonRateThrottle
+from rest_framework.views import APIView
+
+from .models import User
+from .passwords import replace_password
+
+pool = ThreadPoolExecutor(max_workers=2)
+logger = logging.getLogger(__name__)
+
+
+def deliver(email, link):
+    payload = {
+        "from": settings.RESET_FROM, "to": [email],
+        "subject": "Reset your TaskFlow Pro password",
+        "text": f"Choose a new password within 30 minutes.\n\n{link}\n\nIf you didn't request this, ignore this message.",
+    }
+    req = Request("https://api.resend.com/emails", data=json.dumps(payload).encode(),
+                  headers={"Content-Type": "application/json", "User-Agent": "TaskFlowPro/1",
+                           "Authorization": f"Bearer {settings.RESET_API_KEY}"})
+    try:
+        with urlopen(req, timeout=10):
+            pass
+    except (OSError, ValueError):
+        logger.error("TaskFlow password reset email delivery failed")
+
+
+class ResetThrottle(AnonRateThrottle):
+    scope = "recovery"
+    rate = "10/min"
+
+
+class RequestReset(APIView):
+    authentication_classes = []
+    permission_classes = [AllowAny]
+    throttle_classes = [ResetThrottle]
+
+    def post(self, request):
+        email = serializers.EmailField().run_validation(request.data.get("email"))
+        if not (settings.RESET_API_KEY and settings.RESET_FROM and
+                settings.RESET_ORIGIN.startswith("https://")):
+            return Response({"detail": "Password recovery is unavailable right now."}, status=503)
+        user = User.objects.filter(email=User.objects.normalize_email(email), is_active=True).first()
+        if user and user.has_usable_password() and cache.add(f"reset:{user.pk}", True, 60):
+            token = default_token_generator.make_token(user)
+            link = f"{settings.RESET_ORIGIN}/#reset={user.pk}/{token}"
+            pool.submit(deliver, user.email, link)
+        return Response(status=202)
+
+
+class ResetForm(serializers.Serializer):
+    uid = serializers.UUIDField()
+    token = serializers.CharField(max_length=128)
+    password = serializers.CharField(trim_whitespace=False, max_length=4096)
+
+
+class ConfirmReset(RequestReset):
+    @transaction.atomic
+    def post(self, request):
+        form = ResetForm(data=request.data)
+        form.is_valid(raise_exception=True)
+        fields = form.validated_data
+        user = User.objects.select_for_update().filter(pk=fields["uid"], is_active=True).first()
+        if not user or not default_token_generator.check_token(user, fields["token"]):
+            return Response({"detail": "Invalid or expired link. Request a new one."}, status=400)
+        replace_password(user, fields["password"])
+        return Response(status=204)

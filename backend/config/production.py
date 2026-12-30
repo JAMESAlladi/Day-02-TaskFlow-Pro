@@ -35,3 +35,4 @@ STORAGES = {
 # No schema endpoint is published by the deployed API.
 INSTALLED_APPS = [app for app in INSTALLED_APPS if app != "drf_spectacular"]
 MAILERS = {"default": {"BACKEND": "django.core.mail.backends.smtp.EmailBackend"}}
+RESET_ORIGIN = config("FRONTEND_ORIGIN", default="").rstrip("/")

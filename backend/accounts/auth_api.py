@@ -1,3 +1,4 @@
+from .recovery import RequestReset, ConfirmReset
 from django.contrib.auth.password_validation import validate_password
 from django.db import IntegrityError, transaction
 from django.urls import path
@@ -45,6 +46,8 @@ class RegisterView(CreateAPIView):
 
 
 urlpatterns = [
+    path("reset/", RequestReset.as_view()),
+    path("reset/confirm/", ConfirmReset.as_view()),
     path("register/", RegisterView.as_view(), name="register"),
     path("login/", TokenObtainPairView.as_view(), name="login"),
     path("refresh/", TokenRefreshView.as_view(), name="refresh"),

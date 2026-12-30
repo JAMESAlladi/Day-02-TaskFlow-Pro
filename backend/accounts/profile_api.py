@@ -1,8 +1,8 @@
+from .passwords import replace_password
 import base64
 from io import BytesIO
 from uuid import uuid4
 
-from django.contrib.auth.password_validation import validate_password
 from django.core.files.base import ContentFile
 from django.db import transaction
 from PIL import Image, ImageOps
@@ -11,7 +11,6 @@ from rest_framework.generics import RetrieveUpdateAPIView
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken, OutstandingToken
 
 from .models import User
 
@@ -85,15 +84,5 @@ class PasswordView(APIView):
         new = form.validated_data["new_password"]
         if not user.check_password(current):
             raise serializers.ValidationError("Current password is incorrect.")
-        if new == current:
-            raise serializers.ValidationError("Choose a different password.")
-        from django.core.exceptions import ValidationError
-        try:
-            validate_password(new, user)
-        except ValidationError as exc:
-            raise serializers.ValidationError(exc.messages)
-        user.set_password(new)
-        user.save(update_fields=["password", "updated_at"])
-        for token in OutstandingToken.objects.filter(user=user):
-            BlacklistedToken.objects.get_or_create(token=token)
+        replace_password(user, new)
         return Response(status=204)

@@ -159,3 +159,8 @@ REST_FRAMEWORK = {
 }
 
 SIMPLE_JWT = {"CHECK_REVOKE_TOKEN": True}
+
+PASSWORD_RESET_TIMEOUT = 1800
+RESET_ORIGIN = config("FRONTEND_ORIGIN", default="http://localhost:5173").rstrip("/")
+RESET_API_KEY = config("RESEND_API_KEY", default="")
+RESET_FROM = config("RESET_FROM_EMAIL", default="")
