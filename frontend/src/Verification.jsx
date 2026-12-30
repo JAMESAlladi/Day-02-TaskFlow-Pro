@@ -1,3 +1,4 @@
+import { fetchWithTimeout } from './utils/apiRequest'
 import { useEffect, useState } from 'react'
 
 export default function Verification({link, back}) {
@@ -7,7 +8,7 @@ export default function Verification({link, back}) {
     setState('busy')
     const [uid, token] = link.split('/')
     try {
-      const response = await fetch('/api/auth/verify/', {
+      const response = await fetchWithTimeout('/api/auth/verify/', {
         method: 'POST', credentials: 'omit', headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({uid, token}),
       })

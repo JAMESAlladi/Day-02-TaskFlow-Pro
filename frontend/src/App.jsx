@@ -1,3 +1,10 @@
+import { fetchWithTimeout } from './utils/apiRequest'
+import {
+  getNetworkErrorMessage,
+  getHttpErrorMessage
+} from './utils/apiErrors'
+
+
 import Verification from './Verification'
 import Recovery from './Recovery'
 import Dashboard from './Dashboard'
@@ -16,41 +23,70 @@ export default function App() {
   const [createdEmail, setCreatedEmail] = useState('')
 
   async function submit(event) {
-    event.preventDefault()
-    const fields = new FormData(event.currentTarget)
-    if (register && fields.get('password') !== fields.get('confirmation')) {
-      setError('Passwords do not match.')
+  event.preventDefault()
+
+  const fields = new FormData(event.currentTarget)
+
+  if (register && fields.get('password') !== fields.get('confirmation')) {
+    setError('Passwords do not match.')
+    return
+  }
+
+  fields.delete('confirmation')
+  setBusy(true)
+  setError('')
+
+  try {
+    const response = await fetchWithTimeout(
+      register ? '/api/auth/register/' : '/api/auth/login/',
+      {
+        method: 'POST',
+        body: fields,
+        credentials: 'omit',
+      }
+    )
+
+    if (register && response.status === 201) {
+      setCreatedEmail(fields.get('email'))
+      setRegister(false)
       return
     }
-    fields.delete('confirmation')
-    setBusy(true)
-    setError('')
-    try {
-      const response = await fetch(register ? '/api/auth/register/' : '/api/auth/login/', {
-        method: 'POST', body: fields, credentials: 'omit',
-      })
-      if (register && response.status === 201) {
-        setCreatedEmail(fields.get('email'))
-        setRegister(false)
-        return
-      }
-      if (register && response.status === 400) {
-        const errors = await response.json()
-        setError(Object.values(errors).flat().join(' ') || 'Check your account details.')
-        return
-      }
-      if (response.status === 401) {
-        setError('Check your email and password and try again.')
-        return
-      }
-      if (register || !response.ok) throw new Error()
-      setData(await response.json())
-    } catch {
-      setError('Could not reach TaskFlow. Please try again shortly.')
-    } finally {
-      setBusy(false)
+
+    if (register && response.status === 400) {
+      const errors = await response.json().catch(() => null)
+
+      setError(
+        errors
+          ? Object.values(errors).flat().join(' ') ||
+            'Check your account details.'
+          : getHttpErrorMessage(400)
+      )
+      return
     }
+
+    if (response.status === 401) {
+      setError('Check your email and password and try again.')
+      return
+    }
+
+    if (!response.ok) {
+      setError(getHttpErrorMessage(response.status))
+      return
+    }
+
+    if (register) {
+      setError('Unexpected registration response.')
+      return
+    }
+
+    setData(await response.json())
+
+  } catch (error) {
+    setError(getNetworkErrorMessage(error))
+  } finally {
+    setBusy(false)
   }
+}
 
   if (data) return <Dashboard tokens={data} exit={setData}/>
   return <main className="min-h-screen bg-slate-950 text-white px-6 py-12">

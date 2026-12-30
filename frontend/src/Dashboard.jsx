@@ -1,3 +1,12 @@
+import {
+  getNetworkErrorMessage,
+  getHttpErrorMessage,
+} from "./utils/apiErrors";
+
+import { fetchWithTimeout } from "./utils/apiRequest";
+
+
+
 import Analytics from './Analytics'
 import TaskFilters from './TaskFilters'
 import {matches, overdue, visibleTasks} from './filters'
@@ -27,29 +36,90 @@ export default function Dashboard({tokens, exit}) {
   const [modal,show] = useState('')
   const session = useRef(tokens)
   const refreshing = useRef()
-  async function api(path, body, method='POST', retry=true){
-    const multipart=body instanceof FormData
-    const response = await fetch('/api/'+path,{credentials:'omit',
-      headers:{Authorization:'Bearer '+session.current.access,...(multipart?{}:{'Content-Type':'application/json'})},
-      method:body?method:'GET',body:multipart?body:JSON.stringify(body)})
-    if(response.status===401 && retry){
-      refreshing.current ??= fetch('/api/auth/refresh/',{method:'POST',credentials:'omit',
-        headers:{'Content-Type':'application/json'},body:JSON.stringify({refresh:session.current.refresh})})
-        .then(async r=>{if(!r.ok) throw Error('Session expired. Sign out and sign in again.')
-          session.current={...session.current,...await r.json()}})
-        .finally(()=>{refreshing.current=null})
-      await refreshing.current
-      return api(path,body,method,false)
-    }
-    if(path.endsWith('/members/')&&response.status===404) throw Error('Check the registered email and your project access.')
-    if(path.endsWith('/members/')&&response.status===400) throw Error('Use a valid registered email other than the owner’s.')
-    if(response.status===400 && path.startsWith('auth/')){
-      const errors=await response.json()
-      throw Error(Object.values(errors).flat().join(' '))
-    }
-    if(!response.ok) throw Error('Request failed ('+response.status+'). Check access and refresh.')
-    return response.status===204 ? null : response.json()
+  async function api(path, body, method = 'POST', retry = true) {
+  const multipart = body instanceof FormData;
+
+  let response;
+
+  try {
+    response = await fetchWithTimeout('/api/' + path, {
+      credentials: 'omit',
+      headers: {
+        Authorization: 'Bearer ' + session.current.access,
+        ...(multipart ? {} : {
+          'Content-Type': 'application/json'
+        }),
+      },
+      method: body ? method : 'GET',
+      body: multipart ? body : JSON.stringify(body),
+    });
+  } catch (error) {
+    throw new Error(getNetworkErrorMessage(error));
   }
+
+  if (response.status === 401 && retry) {
+    refreshing.current ??= fetchWithTimeout('/api/auth/refresh/', {
+      method: 'POST',
+      credentials: 'omit',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        refresh: session.current.refresh,
+      }),
+    })
+      .catch(error => {
+        throw new Error(getNetworkErrorMessage(error));
+      })
+      .then(async r => {
+        if (!r.ok) {
+          throw new Error(getHttpErrorMessage(r.status));
+        }
+
+        session.current = {
+          ...session.current,
+          ...await r.json(),
+        };
+      })
+      .finally(() => {
+        refreshing.current = null;
+      });
+
+    await refreshing.current;
+
+    return api(path, body, method, false);
+  }
+
+  if (path.endsWith('/members/') && response.status === 404) {
+    throw new Error(
+      'Check the registered email and your project access.'
+    );
+  }
+
+  if (path.endsWith('/members/') && response.status === 400) {
+    throw new Error(
+      'Use a valid registered email other than the owner’s.'
+    );
+  }
+
+  if (response.status === 400 && path.startsWith('auth/')) {
+    const errors = await response.json().catch(() => null);
+
+    throw new Error(
+      errors
+        ? Object.values(errors).flat().join(' ')
+        : getHttpErrorMessage(400)
+    );
+  }
+
+  if (!response.ok) {
+    throw new Error(getHttpErrorMessage(response.status));
+  }
+
+  return response.status === 204
+    ? null
+    : response.json();
+}
   async function load(){
     const [me,summary,projects]=await Promise.all(['auth/profile/','analytics/dashboard/','projects/'].map(p=>api(p)))
     const groups=await Promise.all(projects.map(async p=>({...p,tasks:await api('projects/'+p.id+'/tasks/')})))

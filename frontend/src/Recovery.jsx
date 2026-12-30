@@ -1,3 +1,5 @@
+import { fetchWithTimeout } from './utils/apiRequest'
+import { getNetworkErrorMessage, getHttpErrorMessage } from './utils/apiErrors'
 import { useEffect, useState } from 'react'
 
 export default function Recovery({ link, back }) {
@@ -19,19 +21,21 @@ export default function Recovery({ link, back }) {
     setBusy(true)
     setError('')
     try {
-      const response = await fetch(link ? '/api/auth/reset/confirm/' : '/api/auth/reset/', {
+      const response = await fetchWithTimeout(link ? '/api/auth/reset/confirm/' : '/api/auth/reset/', {
         method: 'POST', credentials: 'omit',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(link ? { uid, token, password: fields.get('password') } : { email: fields.get('email') }),
       })
       if (response.status === (link ? 204 : 202)) setDone(true)
       else if (response.status === 400) {
-        const errors = await response.json()
-        setError(Object.values(errors).flat().join(' '))
+        const errors = await response.json().catch(() => null)
+        setError(errors
+          ? Object.values(errors).flat().join(' ') || getHttpErrorMessage(400)
+          : getHttpErrorMessage(400))
       } else if (response.status === 429) setError('Too many attempts. Wait a minute and try again.')
-      else setError('Password recovery is unavailable right now.')
-    } catch {
-      setError('Could not reach TaskFlow. Please try again.')
+      else setError(getHttpErrorMessage(response.status))
+    } catch (error) {
+      setError(getNetworkErrorMessage(error))
     } finally {
       setBusy(false)
     }
