@@ -1,6 +1,7 @@
 import json
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from django.conf import settings
@@ -20,7 +21,22 @@ pool = ThreadPoolExecutor(max_workers=2)
 logger = logging.getLogger(__name__)
 
 
+def provider_error_code(error):
+    # Provider messages may contain addresses or other private data.
+    try:
+        body = json.loads(error.read(4096))
+    except (OSError, ValueError):
+        return "unknown"
+    code = body.get("code") if isinstance(body, dict) else None
+    if code in ("unauthorized", "permission_denied", "access_denied", "invalid_parameter",
+                "missing_parameter", "not_enough_credits", "account_under_validation",
+                "account_suspended", "too_many_requests", "invalid_key", "forbidden"):
+        return code
+    return "unknown"
+
+
 def deliver(email, link):
+    provider = "brevo" if settings.BREVO_API_KEY else "resend"
     payload = {
         "from": settings.RESET_FROM, "to": [email],
         "subject": "Reset your TaskFlow Pro password",
@@ -43,8 +59,13 @@ def deliver(email, link):
     try:
         with urlopen(req, timeout=10):
             pass
-    except (OSError, ValueError):
-        logger.error("TaskFlow password reset email delivery failed")
+    except HTTPError as error:
+        with error:
+            logger.error("TaskFlow password reset email delivery failed provider=%s HTTP=%s code=%s",
+                         provider, error.code, provider_error_code(error))
+    except (OSError, ValueError) as error:
+        logger.error("TaskFlow password reset email delivery failed provider=%s error=%s",
+                     provider, type(error).__name__)
 
 
 class ResetThrottle(AnonRateThrottle):

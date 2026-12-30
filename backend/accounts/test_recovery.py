@@ -1,3 +1,5 @@
+from io import BytesIO
+from urllib.error import HTTPError
 import json
 from django.test import SimpleTestCase
 from .recovery import deliver
@@ -59,3 +61,24 @@ class DeliveryTests(SimpleTestCase):
         self.assertEqual(body["sender"]["email"], "sender@example.org")
         self.assertEqual(body["to"], [{"email": "user@example.org"}])
         self.assertIn(link, body["textContent"])
+
+    @override_settings(BREVO_API_KEY="private-key", BREVO_FROM_EMAIL="sender@example.org")
+    @patch("accounts.recovery.urlopen")
+    def test_private_http_diagnostics(self, send):
+        for body, expected in [
+            (b'{"code":"unauthorized","message":"private"}', "unauthorized"),
+            (b'{"code":"private"}', "unknown"),
+            (b'private', "unknown"),
+        ]:
+            send.side_effect = HTTPError("https://example.org", 401, "private", {}, BytesIO(body))
+            with self.assertLogs("accounts.recovery", level="ERROR") as logs:
+                deliver("private@example.org", "https://example.org/#reset=private")
+            self.assertIn(f"provider=brevo HTTP=401 code={expected}", logs.output[0])
+            self.assertNotIn("private", str(logs.output))
+
+    @patch("accounts.recovery.urlopen", side_effect=TimeoutError("private"))
+    def test_private_timeout(self, send):
+        with self.assertLogs("accounts.recovery", level="ERROR") as logs:
+            deliver("private@example.org", "private")
+        self.assertIn("provider=resend error=TimeoutError", logs.output[0])
+        self.assertNotIn("private", str(logs.output))
