@@ -1,0 +1,11 @@
+*
+!manage.py
+!requirements*.txt
+!accounts/
+!analytics/
+!config/
+!projects/
+!tasks/
+!notifications/
+**/__pycache__
+**/.env*
