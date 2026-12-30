@@ -1,8 +1,11 @@
+import Verification from './Verification'
 import Recovery from './Recovery'
 import Dashboard from './Dashboard'
 import { useState } from 'react'
 
 export default function App() {
+  const [verification, setVerification] = useState(() =>
+    location.hash.startsWith('#verify=') ? location.hash.slice(8) : null)
   const [recovery, setRecovery] = useState(() =>
     location.hash.startsWith('#reset=') ? location.hash.slice(7) : null)
   const [data, setData] = useState(null)
@@ -55,10 +58,11 @@ export default function App() {
       <header className="flex items-center gap-3 text-xl font-bold">
         <span className="rounded-xl bg-teal-300 px-3 py-1 text-slate-950">✓</span> TaskFlow Pro
       </header>
-      {recovery !== null ? <Recovery link={recovery} back={() => setRecovery(null)} /> :
+      {verification !== null ? <Verification link={verification} back={() => setVerification(null)} /> :
+      recovery !== null ? <Recovery link={recovery} back={() => setRecovery(null)} /> :
       <form key={String(register)} onSubmit={submit} className="mx-auto mt-16 max-w-md rounded-3xl bg-slate-900 p-8 ring-1 ring-white/10">
         <h1 className="mb-7 text-3xl font-semibold">{register ? 'Create account' : 'Sign in to TaskFlow'}</h1>
-        {createdEmail && !error && <p role="status" className="mb-4 text-teal-300">Account created. Sign in to continue.</p>}
+        {createdEmail && !error && <p role="status" className="mb-4 text-teal-300">Account created. Check your inbox for a verification link. You can also sign in and request one from Profile.</p>}
         {[
           ...(register ? [
             ['first_name', 'First name', 'text', 'given-name'],

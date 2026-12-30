@@ -10,6 +10,7 @@ from rest_framework_simplejwt.views import (
 )
 
 from .models import User
+from .verification import ConfirmEmail, SendVerification, queue_verification
 
 
 class RegistrationSerializer(serializers.ModelSerializer):
@@ -32,7 +33,9 @@ class RegistrationSerializer(serializers.ModelSerializer):
     def create(self, validated_data):
         try:
             with transaction.atomic():
-                return User.objects.create_user(**validated_data)
+                user = User.objects.create_user(**validated_data)
+                transaction.on_commit(lambda: queue_verification(user))
+                return user
         except IntegrityError:
             if User.objects.filter(email=validated_data["email"]).exists():
                 raise serializers.ValidationError({"email": "This email is already registered."})
@@ -46,6 +49,8 @@ class RegisterView(CreateAPIView):
 
 
 urlpatterns = [
+    path("verify/", ConfirmEmail.as_view()),
+    path("verify/send/", SendVerification.as_view()),
     path("reset/", RequestReset.as_view()),
     path("reset/confirm/", ConfirmReset.as_view()),
     path("register/", RegisterView.as_view(), name="register"),

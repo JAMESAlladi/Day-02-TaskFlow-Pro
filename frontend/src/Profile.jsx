@@ -3,6 +3,14 @@ import { useState } from 'react'
 export default function Profile({me,api,update,exit}) {
   const [busy,lock]=useState(false)
   const [message,notify]=useState('')
+  async function resend() {
+    lock(true)
+    try {
+      await api('auth/verify/send/', {})
+      notify('Check your inbox. Allow a minute before requesting another link.')
+    } catch { notify('Could not request verification. Try again later.') }
+    finally { lock(false) }
+  }
   async function save(event) {
     event.preventDefault()
     const form=event.currentTarget
@@ -34,6 +42,8 @@ export default function Profile({me,api,update,exit}) {
         <h2>Personal information</h2>
         {me.avatar&&<img className="size-20 object-cover rounded-full" src={me.avatar} alt="Profile"/>}
         <p>{me.email}</p>
+        {me.is_email_verified ? <p>Email verified</p> :
+          <button type="button" disabled={busy} onClick={resend}>Send verification email</button>}
         <label>Profile photo · JPEG, PNG or WebP, up to 5 MB<input type="file" name="profile_picture" accept="image/jpeg,image/png,image/webp"/></label>
         {me.avatar&&<button disabled={busy} value="remove">Remove photo</button>}
         <label>First name<input name="first_name" maxLength={150} defaultValue={me.first_name}/></label>
