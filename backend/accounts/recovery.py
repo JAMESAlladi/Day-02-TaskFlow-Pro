@@ -26,9 +26,20 @@ def deliver(email, link):
         "subject": "Reset your TaskFlow Pro password",
         "text": f"Choose a new password within 30 minutes.\n\n{link}\n\nIf you didn't request this, ignore this message.",
     }
-    req = Request("https://api.resend.com/emails", data=json.dumps(payload).encode(),
-                  headers={"Content-Type": "application/json", "User-Agent": "TaskFlowPro/1",
-                           "Authorization": f"Bearer {settings.RESET_API_KEY}"})
+    headers = {"Content-Type": "application/json", "User-Agent": "TaskFlowPro/1"}
+    if settings.BREVO_API_KEY:
+        endpoint = "https://api.brevo.com/v3/smtp/email"
+        headers["api-key"] = settings.BREVO_API_KEY
+        payload = {
+            "sender": {"name": "TaskFlow Pro", "email": settings.BREVO_FROM_EMAIL},
+            "to": [{"email": email}],
+            "subject": payload["subject"],
+            "textContent": payload["text"],
+        }
+    else:
+        endpoint = "https://api.resend.com/emails"
+        headers["Authorization"] = f"Bearer {settings.RESET_API_KEY}"
+    req = Request(endpoint, data=json.dumps(payload).encode(), headers=headers)
     try:
         with urlopen(req, timeout=10):
             pass
@@ -48,8 +59,9 @@ class RequestReset(APIView):
 
     def post(self, request):
         email = serializers.EmailField().run_validation(request.data.get("email"))
-        if not (settings.RESET_API_KEY and settings.RESET_FROM and
-                settings.RESET_ORIGIN.startswith("https://")):
+        configured = (settings.BREVO_FROM_EMAIL if settings.BREVO_API_KEY
+                      else settings.RESET_API_KEY and settings.RESET_FROM)
+        if not configured or not settings.RESET_ORIGIN.startswith("https://"):
             return Response({"detail": "Password recovery is unavailable right now."}, status=503)
         user = User.objects.filter(email=User.objects.normalize_email(email), is_active=True).first()
         if user and user.has_usable_password() and cache.add(f"reset:{user.pk}", True, 60):

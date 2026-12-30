@@ -1,3 +1,6 @@
+import json
+from django.test import SimpleTestCase
+from .recovery import deliver
 from unittest.mock import patch
 
 from django.core.cache import cache
@@ -7,7 +10,7 @@ from rest_framework.test import APITestCase
 from .models import User
 
 
-@override_settings(RESET_API_KEY="mock", RESET_FROM="app@example.org", RESET_ORIGIN="https://example.org")
+@override_settings(BREVO_API_KEY="", RESET_API_KEY="mock", RESET_FROM="app@example.org", RESET_ORIGIN="https://example.org")
 class RecoveryTests(APITestCase):
     @patch("accounts.recovery.pool.submit")
     def test_reset(self, submit):
@@ -31,3 +34,28 @@ class RecoveryTests(APITestCase):
         self.assertTrue(user.check_password(body["password"]))
         body["password"] = "Different-lantern-9374"
         self.assertEqual(self.client.post(confirm, body).status_code, 400)
+
+
+@override_settings(BREVO_API_KEY="", RESET_API_KEY="mock", RESET_FROM="app@example.org")
+class DeliveryTests(SimpleTestCase):
+    @patch("accounts.recovery.urlopen")
+    def test_resend_default(self, send):
+        deliver("user@example.org", "https://example.org/#reset=test")
+        request = send.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.resend.com/emails")
+        self.assertEqual(request.get_header("Authorization"), "Bearer mock")
+        self.assertEqual(json.loads(request.data)["to"], ["user@example.org"])
+
+    @override_settings(BREVO_API_KEY="test", BREVO_FROM_EMAIL="sender@example.org")
+    @patch("accounts.recovery.urlopen")
+    def test_brevo(self, send):
+        link = "https://example.org/#reset=test"
+        deliver("user@example.org", link)
+        request = send.call_args.args[0]
+        self.assertEqual(request.full_url, "https://api.brevo.com/v3/smtp/email")
+        self.assertEqual(request.get_header("Api-key"), "test")
+        self.assertIsNone(request.get_header("Authorization"))
+        body = json.loads(request.data)
+        self.assertEqual(body["sender"]["email"], "sender@example.org")
+        self.assertEqual(body["to"], [{"email": "user@example.org"}])
+        self.assertIn(link, body["textContent"])

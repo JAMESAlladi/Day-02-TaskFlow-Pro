@@ -164,3 +164,6 @@ PASSWORD_RESET_TIMEOUT = 1800
 RESET_ORIGIN = config("FRONTEND_ORIGIN", default="http://localhost:5173").rstrip("/")
 RESET_API_KEY = config("RESEND_API_KEY", default="")
 RESET_FROM = config("RESET_FROM_EMAIL", default="")
+
+BREVO_API_KEY = config("BREVO_API_KEY", default="").strip()
+BREVO_FROM_EMAIL = config("BREVO_FROM_EMAIL", default="").strip()
