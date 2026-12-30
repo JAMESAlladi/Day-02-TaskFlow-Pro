@@ -70,3 +70,71 @@
 .flow .report-bars article:last-child .track span{background:#15aa98}
 .flow .report-row{display:grid;grid-template-columns:2fr 1fr 1fr 1fr;width:100%;background:var(--panel);text-align:left;margin-bottom:6px}
 @media(max-width:800px){.flow .report-row{grid-template-columns:1fr 1fr;font-size:14px}.flow .analysis-page .metrics b{font-size:24px}}
+
+/* Responsive workspace navigation */
+
+.flow aside .mobile-menu-toggle {
+  display: none;
+}
+
+.flow aside nav {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  gap: 7px;
+}
+
+.flow aside nav button {
+  width: 100%;
+  text-align: left;
+}
+
+@media (max-width: 820px) {
+  .flow aside {
+    box-sizing: border-box;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .flow aside strong {
+    width: auto;
+    margin: 0;
+  }
+
+  .flow aside .mobile-menu-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .flow aside nav {
+    display: none;
+    flex: 0 0 100%;
+    width: 100%;
+    padding-top: 8px;
+  }
+
+  .flow aside.menu-open nav {
+    display: flex;
+  }
+
+  .flow aside nav button {
+    width: 100%;
+    min-height: 44px;
+    padding: 12px;
+    gap: 12px;
+    font-size: 14px;
+  }
+
+  .flow aside nav button svg,
+  .flow aside nav button span {
+    display: inline-block;
+  }
+
+  .flow aside nav footer {
+    display: none;
+  }
+}

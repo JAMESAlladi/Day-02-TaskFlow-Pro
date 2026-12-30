@@ -6,7 +6,7 @@ import Notifications from './Notifications'
 import Team from './Team'
 import TaskDetails from './TaskDetails'
 import { useState, useEffect, useRef } from 'react'
-import {ChartColumn, UserRound, Users, LayoutDashboard, FolderOpen, Columns3, Moon, Sun, LogOut, Plus, Layers, ArrowUpRight, CalendarDays, RefreshCw, X} from 'lucide-react'
+import {ChartColumn, UserRound, Users, LayoutDashboard, FolderOpen, Columns3, Moon, Sun, LogOut, Plus, Layers, ArrowUpRight, CalendarDays, RefreshCw, Menu, X} from 'lucide-react'
 import './dashboard.css'
 
 const stages = {todo:'To do', in_progress:'In progress', review:'Review', done:'Done'}
@@ -18,6 +18,7 @@ const percent = tasks => tasks.length ? Math.round(100*tasks.filter(t=>t.status=
 export default function Dashboard({tokens, exit}) {
   const [dark,theme] = useState(localStorage.theme==='night')
   const [page,go] = useState(0)
+  const [menuOpen,setMenuOpen] = useState(false)
   const [selected,pick] = useState('')
   const [data,set] = useState()
   const [error,fail] = useState('')
@@ -103,12 +104,24 @@ export default function Dashboard({tokens, exit}) {
   }).join(',') : '#939fb633 0deg 360deg'
   const alert=error&&<p role="alert">{error}</p>
   return <div className={'flow '+(dark?'night':'')}>
-    <aside>
+    <aside className={menuOpen ? 'menu-open' : ''}>
       <strong><Layers size={28}/> TaskFlow Pro</strong>
-      {nav.map((Icon,i)=><button key={i} aria-current={page===i?'page':undefined} onClick={()=>go(i)}><Icon/>{names[i]}</button>)}
+      <button
+        type="button"
+        className="mobile-menu-toggle"
+        aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
+        aria-expanded={menuOpen}
+        aria-controls="workspace-navigation"
+        onClick={()=>setMenuOpen(open=>!open)}
+      >
+        {menuOpen ? <X/> : <Menu/>}
+      </button>
+      <nav id="workspace-navigation" aria-label="Workspace navigation">
+      {nav.map((Icon,i)=><button key={i} aria-current={page===i?'page':undefined} onClick={()=>{go(i);setMenuOpen(false)}}><Icon/>{names[i]}</button>)}
       <footer/>
       <button aria-label="Toggle theme" onClick={()=>{localStorage.theme=dark?'day':'night';theme(!dark)}}>{dark?<Sun/>:<Moon/>}<span>{dark?'Light':'Dark'} mode</span></button>
       <button aria-label="Sign out" onClick={async()=>{try{await api('auth/logout/',{refresh:session.current.refresh})}catch{ /* Clear local credentials even if offline. */ }finally{exit(null)}}}><LogOut/><span>Sign out</span></button>
+      </nav>
     </aside>
     <main>
       <header><div><small>WORKSPACE / {names[page].toUpperCase()}</small>
